@@ -72,9 +72,12 @@ public final class TextInputGuard {
      * 原版里"会吃输入、但从不把 keyHandled 置真"的界面（信号 A 看不见它们）。
      * 用全限定类名比对：都是原版 1.12.2 客户端类，字符串避免编译期依赖。
      * 其中 `GuiChat` 另由 {@code instanceof} 直接挡，这里不重复列。
+     * `GuiControls`（设置 → 控制 → 按键绑定）不在吃字符，但它的 `keyTyped` 把按下的键
+     * 当作"要绑定的键"直接收下（同样不置 keyHandled）—— 改键时按热键字母会误开面板，所以一并让路。
      */
     private static final Set<String> ALWAYS_YIELD_VANILLA = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "net.minecraft.client.gui.GuiCommandBlock",
+            "net.minecraft.client.gui.GuiControls",
             "net.minecraft.client.gui.GuiCreateWorld",
             "net.minecraft.client.gui.GuiCustomizeWorldScreen",
             "net.minecraft.client.gui.GuiFlatPresets",
