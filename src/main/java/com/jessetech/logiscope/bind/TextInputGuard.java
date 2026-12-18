@@ -177,9 +177,13 @@ public final class TextInputGuard {
      *
      * 只用反射，不引入 compileOnly 依赖 —— 这样"没装 JEI 也能跑"，
      * 也不会因为 JEI 换版本而在编译期就崩。JEI 用的是公开 API
-     * （IIngredientListOverlay#hasKeyboardFocus），只有入口
-     * mezz.jei.common.Internal#getJeiRuntime 属于内部类，所以整段包在 try/catch 里，
-     * 失败就永久关闭这一层，最多损失一点鲁棒性。
+     * （IIngredientListOverlay#hasKeyboardFocus + IJeiRuntime#getIngredientListOverlay），
+     * 只有"拿运行时"的入口属于内部类 —— 而这个入口**按 JEI 世代换过位置**：
+     *   · JEI 15+（1.20.1 / 1.21.1）：mezz.jei.common.Internal#getJeiRuntime()
+     *   · JEI 7.x–9.x（1.16.5 / 1.18.2）：mezz.jei.Internal#getRuntime()
+     * 所以 init() 里两个候选依次试；都找不到就永久关闭这一层。
+     * （只认新版名会让 1.16.5 / 1.18.2 上这一层一次都不生效 —— 实测：JEI 搜索框里按下快捷键字母
+     * 直接弹面板、字母打不进去。）
      *
      * 要给别的搜索类模组（REI / EMI 等）加支持，就在这里再写一个同样的小探针 */
     private static final class JeiSearchProbe {
@@ -224,15 +228,30 @@ public final class TextInputGuard {
         private static void init() {
             initialised = true;
             try {
-                Class<?> internal = Class.forName("mezz.jei.common.Internal");
                 Class<?> runtimeType = Class.forName("mezz.jei.api.runtime.IJeiRuntime");
                 Class<?> overlayType = Class.forName("mezz.jei.api.runtime.IIngredientListOverlay");
-
-                getRuntime = internal.getMethod("getJeiRuntime");
                 getIngredientListOverlay = runtimeType.getMethod("getIngredientListOverlay");
                 hasKeyboardFocus = overlayType.getMethod("hasKeyboardFocus");
-                available = true;
-                LogiScopeMod.LOGGER.debug("[LogiScope] 已接入 JEI 搜索框焦点探针");
+
+                // 两个世代的入口（类名 + 方法名）：新版在前，旧版在后
+                String[][] entries = {
+                        {"mezz.jei.common.Internal", "getJeiRuntime"},
+                        {"mezz.jei.Internal", "getRuntime"},
+                };
+                for (String[] entry : entries) {
+                    try {
+                        Class<?> internal = Class.forName(entry[0]);
+                        getRuntime = internal.getMethod(entry[1]);
+                        available = true;
+                        LogiScopeMod.LOGGER.debug("[LogiScope] 已接入 JEI 搜索框焦点探针（{}#{}）",
+                                entry[0], entry[1]);
+                        return;
+                    } catch (Throwable ignored) {
+                        // 这个世代没有 → 试下一个候选
+                    }
+                }
+                available = false;
+                LogiScopeMod.LOGGER.debug("[LogiScope] 未检测到 JEI 搜索框 API，跳过该守卫");
             } catch (Throwable t) {
                 available = false;
                 LogiScopeMod.LOGGER.debug("[LogiScope] 未检测到 JEI 搜索框 API，跳过该守卫");
