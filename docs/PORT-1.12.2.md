@@ -212,8 +212,12 @@ wasDown = down;
    并手动补 `setWorldAndResolution` + `initGui` + `ungrabMouseCursor`；  
    `drawScreen` 开头先 `parent.drawScreen(...)` 替父界面作画；关闭时把 `currentScreen` 换回父界面。  
    `init/tick/isPauseScreen/render/mouse*/charTyped+keyPressed` 全部换成 1.12.2 的对应名字。
-3. **`TextInputGuard` 重写**：没有焦点 API、没有 charTyped 事件 ⇒ 只用两条判据  
-   （功能键永不挡 / 会打字的键遇界面就让路），并把 `GuiChat` 单独挡掉。
+3. **`TextInputGuard` 重写**：没有焦点 API、没有 charTyped 事件 ⇒ 改用 Forge 1.12.2 给
+   `GuiScreen#handleInput()` 打的补丁（`KeyboardInputEvent.Pre/Post` + `Keyboard.getEventCharacter()`）
+   判断"这一 tick 的按键有没有被界面当可打印字符吃掉"（信号 A：AE 终端 `GuiMEMonitorable#keyTyped`
+   吃掉字符时置 `keyHandled = inside` ⇒ 不发 Post；JEI / 本模组浮层面板 `PanelInput` 则取消 Pre ⇒
+   同样不发 Post），再叠加功能键永不挡、`GuiChat` 与一批原版文本框界面无条件让路。
+   判据细节与已知边界见 `bind/TextInputGuard` 类注释。
 
 ### 还没解决的（写进 §五）
 

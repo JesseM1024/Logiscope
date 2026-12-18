@@ -12,6 +12,7 @@ import net.minecraft.util.math.BlockPos;
 import com.jessetech.logiscope.compat.Dim;
 import net.minecraft.world.World;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -230,12 +231,37 @@ public final class KeyBindings {
     }
 
     /**
+     * 每条键盘事件进界面前：让守卫记下"这一条有没有产生可打印字符"。
+     *
+     * LOWEST + receiveCanceled：必须排在别的模组（JEI、本模组的浮层面板 `PanelInput`，
+     * 它们优先级是 HIGHEST）之后，并且即使事件被它们取消也要能看到 ——
+     * 被取消就等于"被界面/浮层吃掉了"，`Post` 不会再来（依据见 {@link TextInputGuard} 类注释）。
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onGuiKeyboardPre(GuiScreenEvent.KeyboardInputEvent.Pre event) {
+        TextInputGuard.onGuiKeyboardPre(event);
+    }
+
+    /** 每条键盘事件处理完之后：界面没把 keyHandled 置真时才会发 Post（见 TextInputGuard 类注释） */
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onGuiKeyboardPost(GuiScreenEvent.KeyboardInputEvent.Post event) {
+        TextInputGuard.onGuiKeyboardPost(event);
+    }
+
+    /**
      * 每客户端 tick：推进"等服务端开界面"的超时，并轮询快捷键。
      *
-     * 1.12.2 的 {@code TickEvent} 同样每 tick 发两次（START / END），只取 END。
+     * 1.12.2 的 {@code TickEvent} 同样每 tick 发两次（START / END）：
+     *   · START（在 `runTick` 最前面，早于界面的 `handleInput`）→ 复位守卫的本 tick 键盘记录；
+     *   · END（在 `runTick` 末尾，晚于界面的 `handleInput`）→ 轮询快捷键。
+     * 这个先后顺序是 {@code KeyboardInputEvent} 记录能被本 tick 读到前提（FML `onPre/postClientTick` 位置已核实）。
      */
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            TextInputGuard.beginTick();
+            return;
+        }
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
