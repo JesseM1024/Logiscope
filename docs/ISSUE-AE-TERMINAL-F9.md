@@ -1,6 +1,7 @@
 # 问题分析：AE 终端里打完筛选词后，F9 不能立刻呼出探针面板
 
 **分支**：`main`（1.21.1 / NeoForge 21.1.x，AE2 19.x）
+**状态**：已按 7.1（焦点快照）+ 7.2（TTL 60→10）在 `main` / `1.20.1-neo` / `1.18.2-forge` / `1.16.5-forge` 四条线落地；`1.12.2-forge` 无第 3 层，无需改动（见第十三节）。
 **症状**：打开 AE 终端 → 在搜索框输入筛选文本 → 按 F9，面板不弹；要反复按很多下（或等一下）才出来。
 **结论（第 2 版，已按"聚焦时让路是设计取舍"重定范围）**：
 
@@ -439,3 +440,25 @@ AEBaseScreen.init():
 4. `1.12.2-forge` 保持现状。
 
 **结论：3 条线必须改（main / 1.20.1-neo / 1.18.2-forge，各 1 文件 ≈ 15 行）；1 条线可选（1.16.5，默认键位下用户感知不到）；1 条线不动（1.12.2）。**
+
+---
+
+## 十三、实施记录（7.1 + 7.2 已落地）
+
+| 线 | 提交 | 改动文件 | 平台 API 差异 | 编译验证 |
+|---|---|---|---|---|
+| `main`（1.21.1） | `8a6c42a` | `bind/TextInputGuard.java` | `ScreenEvent.CharacterTyped.Pre/Post`、`Screen#getFocused()` | `gradlew compileJava --offline` ✅ |
+| `1.20.1-neo` | `9d7a005` | 同上 | `net.minecraftforge.client.event.ScreenEvent.CharacterTyped`、`Screen#getFocused()` | ✅ |
+| `1.18.2-forge` | `275cc89` | 同上 | `ScreenEvent.KeyboardCharTypedEvent`、`Screen#getFocused()` | ✅（仅有既存 deprecation 警告） |
+| `1.16.5-forge` | `d536c76` | 同上 | `GuiScreenEvent.KeyboardCharTypedEvent`、`Screen#getListener()`（`IGuiEventListener`）；**保留 `blocksHotkey` 的功能键豁免** | ✅（仅有既存 deprecation 警告） |
+| `1.12.2-forge` | —（未改） | — | 无第 3 层、无 TTL；规则是"功能键永不让路；非功能键 + 有界面 ⇒ 一律让路"，不存在失焦后的死区 | — |
+
+改动内容（四条线一致）：
+
+1. `CONSUMED_CHAR_TTL` `60 → 10`（3 秒 → 0.5 秒）。
+2. 新增两个快照字段 `lastCharScreen` / `lastCharFocusOwner`，在 `onCharTypedPre` 里记录当前界面与焦点对象。
+3. `lastCharWasConsumed()` 改签名为 `lastCharWasConsumed(Screen screen)`：**界面变了、或 `getFocused()`/`getListener()` 与快照不一致 ⇒ 立即返回 false（放行）**；其余逻辑不变。
+4. `isTypingNow` 只把 `screen` 传下去，对外签名不变 —— **`KeyBindings` 一行未动**。
+5. 同步更新类注释（把"只靠 TTL 自愈"的旧描述换成"焦点快照 + 短 TTL"的取舍说明）。
+
+未做（按第七节列为可选/暂缓，本次不动）：7.3 层 3 作用域限定、7.4 opt-in 配置、7.5 面板自绘输入框一致性、5.1 去抖改"只忽略不 cancel"。实机复测仍按第九节清单执行（第 1、2、6 条是本修复的直接验收项）。
