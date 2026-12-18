@@ -34,30 +34,37 @@ import java.lang.reflect.Method;
  *        if (screen.charTyped(...)) return;                   // 被控件吃掉 → 不发 Post
  *        ClientHooks.onScreenCharTypedPost(...);              // 只有没人接手才发 Post
  *      所以 **Pre 发过、Post 没跟上来 ⇒ 上一个字符被某处消费了 ⇒ 有输入框在接手**。
- *      这条对任何模组都成立，代价是"刚打完字想开面板"时要多按一次（会自愈，见下）。
+ *      这条对任何模组都成立。
  *
- * 第 3 层的正确写法（曾因此出错，勿改回）*   **不要用累计计数**。曾经写过 `preCount++ / postCount++`，靠 `preCount > postCount`
- *   判断"上一个字符被吃了" —— 那是错的：一个被吃掉的字符会在差值上留下**永久的 +1**，
+ * 第 3 层的正确写法（勿改回累计计数）*   **不要用累计计数**。一个被吃掉的字符会在差值上留下**永久的 +1**，
  *   之后每个未被吃掉的字符同时给两个计数各 +1，差值只会原地保持、**永远不会归零**。
- *   实测后果：在任何输入框里打过一次字之后，快捷键就**永久失效**
- *   。
+ *   后果：在任何输入框里打过一次字之后，快捷键就**永久失效**。
  *
  *   正确写法是一个布尔量：Pre 时置 true，Post 真的来了就置回 false。
  *   因为 Pre/Post 在同一次调用里同步跑完，所以一个字符事件结束时它恰好等于
  *   "这个字符有没有被吃掉"。而 KeyPressed 在 charTyped **之前**触发，
  *   于是按键那一刻读到的是"上一个字符的结果"。
  *
- * 为什么能自愈 *     · 在输入框里：`]` 的字符会被吃掉 → Post 不来 → 布尔量保持 true → 一直拦得住
- *     · 不在输入框里：`]` 的字符没人吃 → Post 把它置回 false → 下一次按键就正常
- *   再叠一个 TTL 时效窗口，避免"很久以前打过一次字"抑制快捷键。
+ * 布尔量必须配"焦点快照"——只配 TTL 不够 *   "字符被吃掉"只证明**当时**有东西在接手键盘，不证明**现在**还在接手。
+ *   所以吃字符那一刻要顺手把 `Screen#getFocused()` 记下来，判定时与当前焦点比对：
+ *     · 焦点变了（例如 AE 终端里打完筛选词按 Enter 失焦：`getFocused()` 从搜索框变成 null）
+ *       ⇒ 输入已经结束 ⇒ 立刻放行，快捷键当帧就能用，不必再等时效窗口；
+ *     · 焦点没变（JEI / REI / EMI 这类自管输入、不挂进 children() 的浮层搜索框，
+ *       打字期间焦点恒为 null）⇒ 快照不变，保护照旧；
+ *     · 换了界面（`screen != lastCharScreen`）⇒ 快照失效，直接放行。
+ *
+ * TTL 的取舍 *   `CONSUMED_CHAR_TTL` 只服务"看不见焦点"的浮层搜索框：连续打字的键间隔远小于它，
+ *   只要还在敲就一直拦得住；一旦停手，0.5 秒后快捷键即可用。
+ *   还有一类残留在"焦点没变、但玩家已经不想打字了"：有些界面的自绘网格点一下不会让搜索框失焦，
+ *   这一支没有别的信号可用，只能靠这个窗口自愈——所以窗口要短，不能是几秒。
  *
  * 默认键位已经换成 F9（见 KeyBindings）*   F 键不产生字符，所以这一层对默认键位其实用不上 —— 它保的是"用户把快捷键
  *   改成字母/符号键"以及"某些模组把所有按键都吃掉"这两种情况。
  */
 public final class TextInputGuard {
 
-    /** 第 3 层的时效窗口（tick）。60 tick = 3 秒 */
-    private static final int CONSUMED_CHAR_TTL = 60;
+    /** 第 3 层的时效窗口（tick）。10 tick = 0.5 秒 */
+    private static final int CONSUMED_CHAR_TTL = 10;
 
     /**
      * 上一个字符事件有没有被界面消费掉。
@@ -67,6 +74,17 @@ public final class TextInputGuard {
 
     /** 上一次字符事件发生在哪一 tick，用来做时效窗口 */
     private static long lastCharTick;
+
+    /** 吃字符那一刻的界面；换界面后快照失效，第 3 层不再作数 */
+    @Nullable
+    private static Screen lastCharScreen;
+
+    /**
+     * 吃字符那一刻 `Screen#getFocused()` 拿到的控件。
+     * null 表示当时谁都没有可见焦点（JEI / REI / EMI 这类自管输入的浮层搜索框就是这样）。
+     */
+    @Nullable
+    private static GuiEventListener lastCharFocusOwner;
 
     private TextInputGuard() {
     }
@@ -78,6 +96,10 @@ public final class TextInputGuard {
     public static void onCharTypedPre(ScreenEvent.CharacterTyped.Pre event) {
         lastCharConsumed = true;
         lastCharTick = LogiScopeMod.probes().currentTick();
+        // 焦点快照：吃字符那一刻谁拿着焦点，判定时要和它比对（见类注释）
+        Screen screen = event.getScreen();
+        lastCharScreen = screen;
+        lastCharFocusOwner = screen.getFocused();
     }
 
     public static void onCharTypedPost(ScreenEvent.CharacterTyped.Post event) {
@@ -91,7 +113,7 @@ public final class TextInputGuard {
 
     /** 玩家此刻是不是在打字？是的话快捷键要让路。 */
     public static boolean isTypingNow(@Nullable Screen screen) {
-        return hasVanillaTextFocus(screen) || JeiSearchProbe.hasKeyboardFocus() || lastCharWasConsumed();
+        return hasVanillaTextFocus(screen) || JeiSearchProbe.hasKeyboardFocus() || lastCharWasConsumed(screen);
     }
 
     /**
@@ -132,11 +154,15 @@ public final class TextInputGuard {
     }
 
     /**
-     * 第 3 层：上一个字符被界面吃掉了，且发生在时效窗口内。
-     * 见类注释里对 KeyboardHandler#charTyped 的核实结论，以及"为什么不能用累计计数"。
+     * 第 3 层：上一个字符被界面吃掉了，且**焦点与吃字符时一致**、并仍在时效窗口内。
+     * 焦点一变（失焦 / 转到别的控件）或换了界面，立即判定为"已经不在打字"，直接放行。
      */
-    private static boolean lastCharWasConsumed() {
-        if (!lastCharConsumed) {
+    private static boolean lastCharWasConsumed(@Nullable Screen screen) {
+        if (!lastCharConsumed || screen == null || screen != lastCharScreen) {
+            return false;
+        }
+        // 焦点对象变了 ⇒ 输入已经结束（例如 AE 终端按 Enter 后 getFocused() 变成 null）
+        if (screen.getFocused() != lastCharFocusOwner) {
             return false;
         }
         return LogiScopeMod.probes().currentTick() - lastCharTick <= CONSUMED_CHAR_TTL;
