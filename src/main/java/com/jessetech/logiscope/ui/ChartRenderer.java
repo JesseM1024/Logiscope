@@ -186,7 +186,22 @@ public final class ChartRenderer {
             List<ChartData.SeriesRange> selectionStats,
             List<Long> markers,
             int mouseX,
-            int mouseY) {
+            int mouseY,
+            /** 线性回归叠加线；null = 不画（运算不是线性回归 / 没有选区 / 拟合无效） */
+            @Nullable Regression regression) {
+    }
+
+    /**
+     * 线性回归叠加线：在 [fromTick, toTick] 内画 {@code y = k·x + b}（x = tick）的半透明直线。
+     *
+     * 它只是**叠加层**：**不参与纵轴自动缩放**（y 轴范围仍只由真实数据决定，见 render 里
+     * vScanLo/vScanHi 的扫描；本类绘图只用现成的 yOf，不会反过来改 yLo/ySpan）。
+     *
+     * @param itemId 被回归的物品（决定线的颜色，与对应数据线同色）
+     * @param io     true = 对 IO 流量线做的回归（用 IO 线颜色）
+     */
+    public record Regression(String itemId, double k, double b,
+                             long fromTick, long toTick, boolean io) {
     }
 
     public static int colorOf(int seriesIndex, String itemId) {
@@ -386,6 +401,11 @@ public final class ChartRenderer {
             }
         }
 
+        // ---- 线性回归叠加线（半透明；只叠加，不参与纵轴缩放）----
+        if (view.regression() != null) {
+            drawRegression(g, data, view.regression());
+        }
+
         // ---- 框选 ----
         Selection sel = view.selection();
         if (sel != null) {
@@ -472,6 +492,44 @@ public final class ChartRenderer {
         }
         for (int i = 0; i < rects.size(); i++) {
             g.fill(rects.x0(i), rects.y0(i), rects.x1(i), rects.y1(i), color);
+        }
+    }
+
+    /**
+     * 画线性回归线：在选区 [fromTick, toTick] 与可见窗口的交集内，按像素列逐列画
+     * {@code y = k·x + b}（x = tick）。
+     *
+     * 三条约束：
+     *   · **不参与纵轴缩放** —— 调用前 vScanLo/vScanHi 已由真实数据算完；
+     *     这里只用现成的 yOf()，不会反过来改 yLo/ySpan，回归线跑出范围时被夹在绘图区内；
+     *   · 选区可能超出可见窗口：只画交集部分；
+     *   · 颜色 = 对应数据线颜色（IO 回归用 IO 线颜色）+ 半透明 alpha。
+     */
+    private void drawRegression(GuiGraphics g, ChartData data, Regression reg) {
+        long lo = Math.max(start, reg.fromTick());
+        long hi = Math.min(end, reg.toTick());
+        if (hi <= lo) {
+            return;
+        }
+        int xa = Math.max(plotX, Math.min(plotR - 1, xOf(lo)));
+        int xb = Math.max(plotX, Math.min(plotR - 1, xOf(hi)));
+        if (xb < xa) {
+            return;
+        }
+        int base = colorOf(data.indexOf(reg.itemId()), reg.itemId());
+        if (reg.io()) {
+            base = flowColor(base);
+        }
+        int color = (base & 0x00FFFFFF) | 0x99000000;
+        double span = Math.max(1L, end - start);
+        int prevY = Integer.MIN_VALUE;
+        for (int x = xa; x <= xb; x++) {
+            double tick = start + (x - plotX) * span / Math.max(1, plotW - 1);
+            int y = yOf(reg.k() * tick + reg.b());
+            int top = prevY == Integer.MIN_VALUE ? y : Math.min(prevY, y);
+            int bot = prevY == Integer.MIN_VALUE ? y : Math.max(prevY, y);
+            g.fill(x, top, x + 1, Math.min(plotB, bot + 2), color);
+            prevY = y;
         }
     }
 
