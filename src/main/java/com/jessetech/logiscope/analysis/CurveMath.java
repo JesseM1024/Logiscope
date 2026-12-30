@@ -12,7 +12,7 @@ import java.util.List;
  * {@code ScopeScreen#inRange}）；"要不要把边界外的一格算进来"是界面层的语义决定，
  * 不在这里做（IO 的段内口径见下）。
  *
- * 【六种运算】
+ * 【七种运算】
  *
  * | 运算 | 输入回答 | 备注 |
  * |---|---|---|
@@ -22,6 +22,7 @@ import java.util.List;
  * | 变更区间 | 变更次数 / 变化量 mean·var / 周期 mean·var | 变化量为 0 不算"变更"；周期 = 相邻两次变更的 tick 间隔 |
  * | 上升事件 | 同"变更区间"，只收 Δ > 0 | 断档不计；周期 = 相邻两次**上升**的 tick 间隔 |
  * | 下降事件 | 同"变更区间"，只收 Δ < 0 | 断档不计；周期 = 相邻两次**下降**的 tick 间隔 |
+ * | 线性回归 | 最小二乘 y = kx + b | x = 采样 tick、y = 采样值；给出 k / b / R² / n（n<2 或同 tick 重复 → NaN） |
  *
  * 【数量线 vs IO 线】
  *   · 数量线：变化 = 相邻两个采样值之差，且必须 {@code !breakBefore()}
@@ -306,5 +307,63 @@ public final class CurveMath {
             ss += d * d;
         }
         return ss / xs.size();
+    }
+
+    // ------------------------------------------------------------------
+    // 线性回归
+    // ------------------------------------------------------------------
+
+    /**
+     * 最小二乘线性回归 {@code y = kx + b}（x = 采样 tick，y = 采样值）。
+     *
+     * @param n  参与回归的样本点数
+     * @param k  斜率（每 tick 的变化量）
+     * @param b  截距（tick = 0 处的值）
+     * @param r2 决定系数 R²（0~1；y 恒定时模型无残差，约定记 1）
+     */
+    public record LinearFit(int n, double k, double b, double r2) {
+
+        /** 样本足够且 x 有变化时可解；否则 k/b/r2 为 NaN */
+        public boolean valid() {
+            return n >= 2 && !Double.isNaN(k);
+        }
+    }
+
+    /**
+     * 最小二乘线性回归。只做一次遍历求均值、一次遍历求离差平方和，
+     * 相对单遍算法数值更稳（x 可能是很大的 tick 值）。
+     * 样本 < 2 或所有点同一 tick（Sxx = 0，直线不唯一）→ k/b/r2 返回 NaN。
+     */
+    public static LinearFit linearFit(List<SeriesPoint> pts) {
+        int n = pts.size();
+        if (n < 2) {
+            return new LinearFit(n, Double.NaN, Double.NaN, Double.NaN);
+        }
+        double sx = 0;
+        double sy = 0;
+        for (SeriesPoint p : pts) {
+            sx += p.tick();
+            sy += p.value().asDouble();
+        }
+        double mx = sx / n;
+        double my = sy / n;
+        double sxx = 0;
+        double sxy = 0;
+        double syy = 0;
+        for (SeriesPoint p : pts) {
+            double dx = p.tick() - mx;
+            double dy = p.value().asDouble() - my;
+            sxx += dx * dx;
+            sxy += dx * dy;
+            syy += dy * dy;
+        }
+        if (sxx == 0) {
+            return new LinearFit(n, Double.NaN, Double.NaN, Double.NaN);
+        }
+        double k = sxy / sxx;
+        double b = my - k * mx;
+        // y 恒定时总离差为 0：x 变化而 y 不变 → 完美常数拟合，R² 记 1
+        double r2 = syy == 0 ? 1.0 : (sxy * sxy) / (sxx * syy);
+        return new LinearFit(n, k, b, r2);
     }
 }
