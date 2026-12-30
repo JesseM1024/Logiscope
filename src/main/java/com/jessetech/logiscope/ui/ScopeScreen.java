@@ -341,6 +341,9 @@ public final class ScopeScreen extends GuiScreen {
     /** 计算结果（框选 + 曲线 + 对象 + 运算 四元组变化时才重算，其余帧直接用缓存） */
     private String analyzeTitle = "";
     private List<String> analyzeLines = java.util.Collections.emptyList();
+    /** 线性回归拟合结果（仅运算为线性回归且有效时非 null；供图表叠加线使用） */
+    @Nullable
+    private CurveMath.LinearFit analyzeFit;
     private long aLo = Long.MIN_VALUE;
     private long aHi;
     private String aItem = "";
@@ -1989,8 +1992,14 @@ public final class ScopeScreen extends GuiScreen {
         // ④：选区基础信息只列**启用的线**（与十字线读数的 readable 同一规则）：
         // 5 条线里 3 条 quantity/IO 全关，选区统计就不写这 3 条——写了只会把小框挤爆，
         // 还让人误以为"这条线在图上"。图例开关随时可变，所以过滤放在每帧的 View 组装处。
+        ChartRenderer.Regression regression = null;
+        if (page == Page.REPLAY && analyzeOp == OP_LINEAR && analyzeFit != null && analyzeFit.valid()
+                && selection != null && replaySelectedItem != null) {
+            regression = new ChartRenderer.Regression(replaySelectedItem,
+                    analyzeFit.k(), analyzeFit.b(), selection.lo(), selection.hi(), analyzeIo);
+        }
         return new ChartRenderer.View(start, end, hiddenItems, ioShown, sel, selecting,
-                visibleSelectionStats(), markers, mouseX, mouseY);
+                visibleSelectionStats(), markers, mouseX, mouseY, regression);
     }
 
     /**
@@ -3043,6 +3052,7 @@ public final class ScopeScreen extends GuiScreen {
                 || chartData.byItem(item) == null) {
             analyzeTitle = "";
             analyzeLines = java.util.Collections.emptyList();
+            analyzeFit = null;
             aLo = Long.MIN_VALUE;
             return;
         }
@@ -3065,6 +3075,7 @@ public final class ScopeScreen extends GuiScreen {
 
     private List<String> computeAnalyzeLines(Series s, long lo, long hi) {
         List<String> out = new ArrayList<>();
+        analyzeFit = null;
         if (analyzeOp == OP_NONE) {
             return java.util.Collections.emptyList();
         }
@@ -3114,8 +3125,11 @@ public final class ScopeScreen extends GuiScreen {
                                         "logiscope.calc.fall_events");
                     break;
                 case OP_LINEAR:
-                    addLinearLines(out, CurveMath.linearFit(pts));
-                    break;
+                {
+                    analyzeFit = CurveMath.linearFit(pts);
+                    addLinearLines(out, analyzeFit);
+                }
+                break;
             }
             return out;
         }
@@ -3183,8 +3197,11 @@ public final class ScopeScreen extends GuiScreen {
                                 "logiscope.calc.fall_events");
                 break;
             case OP_LINEAR:
-                addLinearLines(out, CurveMath.linearFit(flow));
-                break;
+            {
+                analyzeFit = CurveMath.linearFit(flow);
+                addLinearLines(out, analyzeFit);
+            }
+            break;
         }
         return out;
     }

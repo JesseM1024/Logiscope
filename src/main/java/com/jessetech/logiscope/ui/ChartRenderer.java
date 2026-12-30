@@ -223,8 +223,9 @@ public final class ChartRenderer {
         private final List<Long> markers;
         private final int mouseX;
         private final int mouseY;
+        private final @Nullable Regression regression;
 
-        public View(long startTick, long endTick, Set<String> hidden, Set<String> ioShown, @Nullable Selection selection, boolean draft, List<ChartData.SeriesRange> selectionStats, List<Long> markers, int mouseX, int mouseY) {
+        public View(long startTick, long endTick, Set<String> hidden, Set<String> ioShown, @Nullable Selection selection, boolean draft, List<ChartData.SeriesRange> selectionStats, List<Long> markers, int mouseX, int mouseY, @Nullable Regression regression) {
             this.startTick = startTick;
             this.endTick = endTick;
             this.hidden = hidden;
@@ -235,6 +236,7 @@ public final class ChartRenderer {
             this.markers = markers;
             this.mouseX = mouseX;
             this.mouseY = mouseY;
+            this.regression = regression;
         }
 
         public long startTick() {
@@ -277,6 +279,10 @@ public final class ChartRenderer {
             return mouseY;
         }
 
+        public @Nullable Regression regression() {
+            return regression;
+        }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) {
@@ -286,19 +292,69 @@ public final class ChartRenderer {
                 return false;
             }
             View other = (View) o;
-            return java.util.Objects.equals(this.startTick, other.startTick) && java.util.Objects.equals(this.endTick, other.endTick) && java.util.Objects.equals(this.hidden, other.hidden) && java.util.Objects.equals(this.ioShown, other.ioShown) && java.util.Objects.equals(this.selection, other.selection) && java.util.Objects.equals(this.draft, other.draft) && java.util.Objects.equals(this.selectionStats, other.selectionStats) && java.util.Objects.equals(this.markers, other.markers) && java.util.Objects.equals(this.mouseX, other.mouseX) && java.util.Objects.equals(this.mouseY, other.mouseY);
+            return java.util.Objects.equals(this.startTick, other.startTick) && java.util.Objects.equals(this.endTick, other.endTick) && java.util.Objects.equals(this.hidden, other.hidden) && java.util.Objects.equals(this.ioShown, other.ioShown) && java.util.Objects.equals(this.selection, other.selection) && java.util.Objects.equals(this.draft, other.draft) && java.util.Objects.equals(this.selectionStats, other.selectionStats) && java.util.Objects.equals(this.markers, other.markers) && java.util.Objects.equals(this.mouseX, other.mouseX) && java.util.Objects.equals(this.mouseY, other.mouseY) && java.util.Objects.equals(this.regression, other.regression);
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(startTick, endTick, hidden, ioShown, selection, draft, selectionStats, markers, mouseX, mouseY);
+            return java.util.Objects.hash(startTick, endTick, hidden, ioShown, selection, draft, selectionStats, markers, mouseX, mouseY, regression);
         }
 
         @Override
         public String toString() {
-            return "View[" + "startTick=" + startTick + ", " + "endTick=" + endTick + ", " + "hidden=" + hidden + ", " + "ioShown=" + ioShown + ", " + "selection=" + selection + ", " + "draft=" + draft + ", " + "selectionStats=" + selectionStats + ", " + "markers=" + markers + ", " + "mouseX=" + mouseX + ", " + "mouseY=" + mouseY + "]";
+            return "View[" + "startTick=" + startTick + ", " + "endTick=" + endTick + ", " + "hidden=" + hidden + ", " + "ioShown=" + ioShown + ", " + "selection=" + selection + ", " + "draft=" + draft + ", " + "selectionStats=" + selectionStats + ", " + "markers=" + markers + ", " + "mouseX=" + mouseX + ", " + "mouseY=" + mouseY + ", " + "regression=" + regression + "]";
         }
 
+    }
+
+    /**
+     * 线性回归叠加线：在 [fromTick, toTick] 内画 {@code y = k·x + b}（x = tick）的半透明直线。
+     *
+     * 它只是**叠加层**：**不参与纵轴自动缩放**（y 轴范围仍只由真实数据决定，见 render 里
+     * vScanLo/vScanHi 的扫描；本类绘图只用现成的 yOf，不会反过来改 yLo/ySpan）。
+     *
+     * itemId 被回归的物品（决定线的颜色，与对应数据线同色）；io = true 表示对 IO 流量线做的回归。
+     */
+    public static final class Regression {
+        private final String itemId;
+        private final double k;
+        private final double b;
+        private final long fromTick;
+        private final long toTick;
+        private final boolean io;
+
+        public Regression(String itemId, double k, double b, long fromTick, long toTick, boolean io) {
+            this.itemId = itemId;
+            this.k = k;
+            this.b = b;
+            this.fromTick = fromTick;
+            this.toTick = toTick;
+            this.io = io;
+        }
+
+        public String itemId() {
+            return itemId;
+        }
+
+        public double k() {
+            return k;
+        }
+
+        public double b() {
+            return b;
+        }
+
+        public long fromTick() {
+            return fromTick;
+        }
+
+        public long toTick() {
+            return toTick;
+        }
+
+        public boolean io() {
+            return io;
+        }
     }
 
     public static int colorOf(int seriesIndex, String itemId) {
@@ -498,6 +554,11 @@ public final class ChartRenderer {
             }
         }
 
+        // ---- 线性回归叠加线（半透明；只叠加，不参与纵轴缩放）----
+        if (view.regression() != null) {
+            drawRegression(g, data, view.regression());
+        }
+
         // ---- 框选 ----
         Selection sel = view.selection();
         if (sel != null) {
@@ -584,6 +645,44 @@ public final class ChartRenderer {
         }
         for (int i = 0; i < rects.size(); i++) {
             g.fill(rects.x0(i), rects.y0(i), rects.x1(i), rects.y1(i), color);
+        }
+    }
+
+    /**
+     * 画线性回归线：在选区 [fromTick, toTick] 与可见窗口的交集内，按像素列逐列画
+     * {@code y = k·x + b}（x = tick）。
+     *
+     * 三条约束：
+     *   · **不参与纵轴缩放** —— 调用前 vScanLo/vScanHi 已由真实数据算完；
+     *     这里只用现成的 yOf()，不会反过来改 yLo/ySpan，回归线跑出范围时被夹在绘图区内；
+     *   · 选区可能超出可见窗口：只画交集部分；
+     *   · 颜色 = 对应数据线颜色（IO 回归用 IO 线颜色）+ 半透明 alpha。
+     */
+    private void drawRegression(Draw g, ChartData data, Regression reg) {
+        long lo = Math.max(start, reg.fromTick());
+        long hi = Math.min(end, reg.toTick());
+        if (hi <= lo) {
+            return;
+        }
+        int xa = Math.max(plotX, Math.min(plotR - 1, xOf(lo)));
+        int xb = Math.max(plotX, Math.min(plotR - 1, xOf(hi)));
+        if (xb < xa) {
+            return;
+        }
+        int base = colorOf(data.indexOf(reg.itemId()), reg.itemId());
+        if (reg.io()) {
+            base = flowColor(base);
+        }
+        int color = (base & 0x00FFFFFF) | 0x99000000;
+        double span = Math.max(1L, end - start);
+        int prevY = Integer.MIN_VALUE;
+        for (int x = xa; x <= xb; x++) {
+            double tick = start + (x - plotX) * span / Math.max(1, plotW - 1);
+            int y = yOf(reg.k() * tick + reg.b());
+            int top = prevY == Integer.MIN_VALUE ? y : Math.min(prevY, y);
+            int bot = prevY == Integer.MIN_VALUE ? y : Math.max(prevY, y);
+            g.fill(x, top, x + 1, Math.min(plotB, bot + 2), color);
+            prevY = y;
         }
     }
 
