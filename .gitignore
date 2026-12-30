@@ -12,6 +12,9 @@ run-data/
 1_18_2_forge/
 1_20_1_neo/
 
+# 本地不追踪文档（草稿/临时评审，不入库）
+docs/untrack/
+
 # IDE
 .idea/
 *.iml
