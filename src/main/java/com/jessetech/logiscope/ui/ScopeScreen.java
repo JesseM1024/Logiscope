@@ -647,6 +647,13 @@ public final class ScopeScreen extends Screen {
 
     @Override
     public void tick() {
+        // 浮层模式下，被压进 guiLayers 的父界面不会收到 Minecraft#tick（只有 mc.screen 会被 tick），
+        // NeoForge 的 ClientHooks 只负责每帧把它画出来 —— 依赖 Screen#tick / containerTick 刷新内容
+        // （物品数量、机器状态、动画等）的容器界面会整屏冻住。这里手动补 tick；
+        // 放在 refreshSnapshots 之前，让选格页读到父界面刷新后的最新槽位。
+        if (parent != null) {
+            parent.tick();
+        }
         refreshSnapshots();
         if (page == Page.DATA) {
             tickDataPage();
