@@ -3,11 +3,11 @@
 > 状态：**配置层 + API 移植已完成**（compileJava 0 错误、reobf jar 已产出，2026-09-20）；
 > **实机验收待做**。本文件在两分支各自维护，结论以 `1.20.1-neo` 分支上的版本为准。
 >
-> 注意：**两条分支的 git 历史互不相关**（main 曾 rebase 重写，2026-10-14 核查）——
+> 注意： **两条分支的 git 历史互不相关**（main 曾 rebase 重写，2026-10-14 核查）——
 > 两分支之间用 **cherry-pick** 搬运改动，不要用 merge。
 >
-> 原则：**本文只记 1.20.1 的差异与 1.20.1 上重新核实的结论**。
-> 1.21.1 的事实记录留在 [`ARCHITECTURE.md`](ARCHITECTURE.md)，不要两边改写。
+> 原则： **本文只记 1.20.1 的差异与 1.20.1 上重新核实的结论**。
+> 1.21.1 的事实记录留在 [`../ARCHITECTURE.md`](../ARCHITECTURE.md)，不要两边改写。
 > 所有"待核实"项落地时用 1.20.1 的 sources jar 逐行查证，不凭记忆。
 
 ---
@@ -19,7 +19,7 @@
 | 目标 MC | 1.20.1 |
 | 目标 NeoForge | `1.20.1-47.1.106`（1.20.1 线最后一个版本；**待核实**：以 maven 实际产物为准） |
 | Java | **17**（`org.gradle.java.home` 与 toolchain 都要改） |
-| 模组版本 | `0.1.0-1.20.1`（版本号带 MC 后缀的约定见 `gradle.properties` 注释） |
+| 模组版本 | `0.1.0-1.20.1`（版本号带 MC 后缀的约定见 `../../gradle.properties` 注释） |
 | 分支 | `1.20.1-neo`（从 master 的"版本号 0.1.0-1.21.1"提交切出） |
 
 **前提（待用户确认）**：需要一个 1.20.1 的测试实例。现有两个实例
@@ -58,7 +58,7 @@
 | `loader_version_range` | `[4,)` | `[47,)` |
 | `neo_version_range` | `[21.1.209,)` | `[47,)`（对平台 mod 的范围；`neo_version=1.20.1-47.1.106` 只给构建插件用） |
 
-模板文件 `src/main/templates/META-INF/neoforge.mods.toml` **已改名为
+模板文件 `../../src/main/templates/META-INF/neoforge.mods.toml` **已改名为
 `src/main/templates/META-INF/mods.toml`**。
 小坑：模板注释里不要写 `${}`（空表达式）——Groovy expand 会把它替换成 `null`。
 
@@ -68,7 +68,7 @@
 
 **1.20.1 世代的 NeoForge 没有改包名 —— 还是 Forge 的 `net.minecraftforge.*`**。
 `net.neoforged.*` 是 1.20.4+ 才引入的。开包核实
-（`build/moddev/artifacts/forge-1.20.1-47.1.106-merged.jar`，15910 条目）：
+（`../../build/moddev/artifacts/forge-1.20.1-47.1.106-merged.jar`，15910 条目）：
 jar 内只有 `net/minecraft` + `net/minecraftforge`，**没有任何 `net/neoforged`**。
 所以移植方向是 `net.neoforged.*` → `net.minecraftforge.*`（不是"包名不用改"）：
 
@@ -122,16 +122,16 @@ jar 内直接核实存在的（低风险）：`TickEvent$ClientTickEvent/ServerT
 | `analysis/Snbt` / `archive/*` | DataComponent 系 | 1.20.1 是 `getTag()` NBT，grep 确认引用面 |
 
 核实手段不变：legacy 插件同步后能拿到 1.20.1 的 sources jar
-（`build/moddev/artifacts/forge-1.20.1-47.1.106-sources.jar`），
+（`../../build/moddev/artifacts/forge-1.20.1-47.1.106-sources.jar`），
 `dev-check` 离线断言的 classpath 换成这个 merged jar 路径。
 
 ## 五、文档口径（两个版本线并存时的规矩）
 
-- `ARCHITECTURE.md`：**只在 1.21.1 侧维护**，头部已加声明；1.20.1 的差异只写进本文。
-- `VERIFY.md`（当轮清单）：**每个分支各自维护**——分支上按 1.20.1 的命令与产物名重建当轮清单。
-- `PROGRESS.md`：历史轮次记录不改写；1.20.1 的轮次记录用"### [1.20.1] 轮次 N"小节追加。
-- 离线断言命令里 `neoforge-21.1.209-merged.jar` 的路径在 legacy 插件下**必然不同**，
-  移植时同步更新 `VERIFY.md` 的 H 组命令。
+- `../ARCHITECTURE.md`： **只在 1.21.1 侧维护**，头部已加声明；1.20.1 的差异只写进本文。
+- `../VERIFY.md`（当轮清单）： **每个分支各自维护**——分支上按 1.20.1 的命令与产物名重建当轮清单。
+- `../PROGRESS.md`：历史轮次记录不改写；1.20.1 的轮次记录用"### [1.20.1] 轮次 N"小节追加。
+- 离线断言命令里 `neoforge-21.1.209-merged.jar` 的路径在 legacy 插件下 **必然不同**，
+  移植时同步更新 `../VERIFY.md` 的 H 组命令。
 
 ## 六、IJ 操作步骤（建分支与日常切换）
 
@@ -140,16 +140,16 @@ jar 内直接核实存在的（低风险）：`TickEvent$ClientTickEvent/ServerT
    等价命令 `git switch -c 1.20.1-neo`。
 3. 在分支上改配置层（本文二、三节）→ 弹出 "Load Gradle Changes"（Ctrl+Shift+O）→ 同步；
    首次会下载 1.20.1 全套产物，较慢。
-4. **JDK**：`gradle.properties` 的 `org.gradle.java.home` 改为 `C:/Program Files/Java/jdk-17`
+4. **JDK**：`../../gradle.properties` 的 `org.gradle.java.home` 改为 `C:/Program Files/Java/jdk-17`
    （随分支走）；File → Project Structure → Project SDK 选 17（只影响 IJ 编辑器解析）。
-5. **切分支串味**（已解决一半）：`build/`、run 目录不受 git 管理——
+5. **切分支串味**（已解决一半）：`../../build`、run 目录不受 git 管理——
    - 本分支 build.gradle 的 runs.configureEach 里已设
      `gameDirectory = project.file('1_20_1_neo')`（属性名 javap 核实：
      `RunModel.getGameDirectory()`），首次 `runClient` 会自动创建该目录；
-     `saves` / `options.txt` / mods / logs 与 master 的 `run/` 互不覆盖。
-   - `build/` 仍共用：**切回 1.21.1 前先 `gradlew.bat clean`，切完重新 sync**。
+     `saves` / `options.txt` / mods / logs 与 master 的 `../../run` 互不覆盖。
+   - `../../build` 仍共用： **切回 1.21.1 前先 `gradlew.bat clean`，切完重新 sync**。
    - 两条铁律照旧：测试 jar 换版本线时**先删同名旧 jar**；正在开发的模组不进 run 目录的 mods。
-   - 测试 jar 目标路径：1.20.1 线 = `1_20_1_neo/mods/`；master 线 = `run/mods/`。
+   - 测试 jar 目标路径：1.20.1 线 = `../../1_20_1_neo/mods`；master 线 = `run/mods/`。
 6. 分支策略：`master` = 1.21.1 主线；通用 bugfix 进 master 后 cherry-pick 到 `1.20.1-neo`；
    只对单侧成立的修复不互挑（在提交消息里注明"仅 1.20.1"或"仅 1.21.1"）。
 
@@ -161,7 +161,7 @@ jar 内直接核实存在的（低风险）：`TickEvent$ClientTickEvent/ServerT
 | 假槽无法识别 | Forge 1.20.1 的 Slot 没有 isFake()；isSelectable 只排除玩家背包 |
 | `/tick rate` 改速时秒数按 20 换算 | 1.20.1 没有 tickRateManager / 速率同步包 |
 | **模组必须带 pack.mcmeta**（pack_format 15） | 1.20.1 资源包机制；没有 = lang 不加载 = 界面全是键名（2026-09-20 实测踩中，日志证据 `Missing metadata in pack mod:logiscope`）。1.21 的 NeoForge 用 neoforge.mods.toml 充当打包元数据，master 不需要 |
-| **dev 环境下 SRG-mixin 模组必炸**（如 Create 6 内嵌 flywheel 1.0.5） | 开发运行时是 named 映射，SRG 写的 `@Shadow` 定位不到（报 `@Shadow ... not located`）；**生产环境正常**。结论：Create 只放整合包实例测，dev 的 `1_20_1_neo/mods/` 里放 mods-disabled。 |
+| **dev 环境下 SRG-mixin 模组必炸**（如 Create 6 内嵌 flywheel 1.0.5） | 开发运行时是 named 映射，SRG 写的 `@Shadow` 定位不到（报 `@Shadow ... not located`）；**生产环境正常**。结论：Create 只放整合包实例测，dev 的 `../../1_20_1_neo/mods` 里放 mods-disabled。 |
 | 不要尝试"给 mod jar 本地做 SRG→named 重映射" | FART + tsrg2 方案未走通、已废弃（2026-10-14，产物已删）。本地混用映射来源的方案不值得再试；要测就按上一行分流。 |
 
 ## 八、测试环境（1_20_1_neo/mods/，2026-09-20 已就位）
@@ -189,6 +189,6 @@ jar 内直接核实存在的（低风险）：`TickEvent$ClientTickEvent/ServerT
   `gradlew.bat build` 通过，产出 reobf 后的 `build/libs/logiscope-0.1.0-1.20.1.jar`，
   元数据/reobf 已开包核验；verify-jar.py 已改为双版本线通用（两个 jar 都过）。
   ★ 注意：这只说明**编译层**通过；逻辑等价性要靠离线断言 + 实机验收。
-- [ ] `VERIFY.md` 按 1.20.1 重建当轮清单（含 H 组离线断言新 classpath）
+- [ ] `../VERIFY.md` 按 1.20.1 重建当轮清单（含 H 组离线断言新 classpath）
 - [ ] 实机验收（等测试实例；Create 相关共存测试须知见第七节两行）
 - [ ] 1.20.1 侧的离线断言（`dev-check` classpath 换 forge-1.20.1-47.1.106-merged.jar 后跑通）

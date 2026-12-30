@@ -59,7 +59,7 @@ gradlew.bat createLaunchScripts
 
 > **版本分支约定**：`main` = 1.21.1 主线；`1.20.1-neo` 分支 = MC 1.20.1 + NeoForge 47.1.x 移植线
 > （构建插件换成 `net.neoforged.moddev.legacyforge`，Java 17，产物 jar 名 `logiscope-0.1.0-1.20.1`）。
-> 移植方案与两个版本线的 API 差异记录在 [`docs/PORT-1.20.1.md`](docs/PORT-1.20.1.md)。
+> 移植方案与两个版本线的 API 差异记录在 [`docs/untrack/PORT-1.20.1.md`](docs/untrack/PORT-1.20.1.md)。
 > 通用 bugfix 默认进 main，再 cherry-pick 到 `1.20.1-neo`。
 >
 > **发布 tag 约定**：`<加载器>-<MC版本>-<模组版本>`（例：`neoforge-1.21.1-0.1.1`）；
@@ -79,7 +79,7 @@ gradlew.bat createLaunchScripts
 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | 现状速览、当前轮、未完成项 | 每次开工前 |
 | [`docs/PROGRESS-HISTORY.md`](docs/PROGRESS-HISTORY.md) | 历轮（一 ~ 十七轮）的结论 / 根因 / 已接受限制 | 查“以前为什么这么做” |
 | [`docs/BACKUP.md`](docs/BACKUP.md) | 回滚与灾难恢复、改动前安全点、**GitHub 发布流程** | 做有风险的改动前 |
-| [`docs/PORT-1.20.1.md`](docs/PORT-1.20.1.md) | **1.20.1 移植方案**：构建插件差异、必撞 API 清单 | 在 `1.20.1-neo` 分支上动手前 |
+| [`docs/untrack/PORT-1.20.1.md`](docs/untrack/PORT-1.20.1.md) | **1.20.1 移植方案**：构建插件差异、必撞 API 清单 | 在 `1.20.1-neo` 分支上动手前 |
 
 **最短路径**：`ARCHITECTURE.md` → `PROGRESS.md` → 动手；改完 → `VERIFY.md`；提交前 → `BACKUP.md`。
 

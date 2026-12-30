@@ -11,7 +11,7 @@
 |---|---|
 | 版本控制 | 本地 git（`D:\dev\logiscope\.git`） |
 | 远程仓库 | **已配置**：GitHub 公开仓库 `JesseM1024/Logiscope`（发布通道，见第八节） |
-| 分支 | `main`（发布主线）；`1.20.1-neo`（1.20.1 移植分支，与 main 历史无关，见 `PORT-1.20.1.md`） |
+| 分支 | `main`（发布主线）；`1.20.1-neo`（1.20.1 移植分支，与 main 历史无关，见 `untrack/PORT-1.20.1.md`） |
 | 里程碑标签 | `g0-skeleton`、`g1-panel-overlay`、`g2-waveform` |
 | 发布标签 | `neoforge-1.21.1-0.1.0`、`neoforge-1.21.1-0.1.1`（一版一 tag 一 release） |
 | 历史工作标签 | `wip-round2/7/8-20260918`、`wip-g2-20260918`、`round7-verified-20260918`（书签性质，可不管） |

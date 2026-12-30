@@ -300,7 +300,7 @@ private static boolean hasVisibleTextFocus(@Nullable Screen screen) {
 }
 ```
 
-这样：面板筛选框聚焦时 F9 仍不抢键（`VERIFY.md` G6 的设计不变）；**按 Enter/Esc 收起焦点后，面板里的"自绘输入框"也不再出现在快照里 ⇒ 立刻可用**（配合 7.1 的快照判据，写 `lastCharFocusOwner` 时把 `ScopeScreen#hasTextFocus()` 当作一个哨兵对象放进快照）。
+这样：面板筛选框聚焦时 F9 仍不抢键（`../VERIFY.md` G6 的设计不变）；**按 Enter/Esc 收起焦点后，面板里的"自绘输入框"也不再出现在快照里 ⇒ 立刻可用**（配合 7.1 的快照判据，写 `lastCharFocusOwner` 时把 `ScopeScreen#hasTextFocus()` 当作一个哨兵对象放进快照）。
 若不想让守卫依赖 `ui.ScopeScreen`（包依赖方向），可改成在 `ScopeScreen` 里注册一个静态的 `BooleanSupplier` 到 `TextInputGuard`，避免 bind → ui 的反向依赖。
 
 > **改动面清单（要动几条线、几个文件）见第十二节。**
@@ -396,7 +396,7 @@ AEBaseScreen.init():
   24: invokevirtual WidgetContainer.populateScreen(...) // 搜索框因此进入 Screen.children()
 ```
 
-跨参文档：`docs/ARCHITECTURE.md`（三层守卫一节）、`docs/PROGRESS.md:469`（"刚打完字要多按一次"）、
+跨参文档：`../ARCHITECTURE.md`（三层守卫一节）、`docs/PROGRESS.md:469`（"刚打完字要多按一次"）、
 `docs/RELEASE-0.1.3.md:42`（1.16.5 分支的功能键豁免及当时的理由）、`docs/VERIFY.md:204`（G6）。
 
 ---
