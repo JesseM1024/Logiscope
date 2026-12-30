@@ -347,7 +347,7 @@ public final class ScopeScreen extends GuiScreen {
     private boolean aIo;
     private int aOp;
 
-    /** 运算选择（与 {@link CurveMath} 的六种运算一一对应） */
+    /** 运算选择（与 {@link CurveMath} 的七种运算一一对应） */
     private static final int OP_NONE = 0;
     private static final int OP_EXTREMES = 1;
     private static final int OP_STATS = 2;
@@ -355,6 +355,7 @@ public final class ScopeScreen extends GuiScreen {
     private static final int OP_EVENTS = 4;
     private static final int OP_RISE_EVENTS = 5;
     private static final int OP_FALL_EVENTS = 6;
+    private static final int OP_LINEAR = 7;
 
     private static String opKey(int op) {
         switch (op) {
@@ -370,13 +371,15 @@ public final class ScopeScreen extends GuiScreen {
                 return "logiscope.calc.op.rise_events";
             case OP_FALL_EVENTS:
                 return "logiscope.calc.op.fall_events";
+            case OP_LINEAR:
+                return "logiscope.calc.op.linear";
             default:
                 return "logiscope.calc.op.none";
         }
     }
 
     private static final int[] OP_VALUES = {OP_NONE, OP_EXTREMES, OP_STATS, OP_TOTAL,
-            OP_EVENTS, OP_RISE_EVENTS, OP_FALL_EVENTS};
+            OP_EVENTS, OP_RISE_EVENTS, OP_FALL_EVENTS, OP_LINEAR};
 
     /** 「运算」弹窗矩形（渲染与命中共用；锚在工具栏 calc_op 块下方，底部放不下就往上弹） */
     @Nullable
@@ -3110,6 +3113,9 @@ public final class ScopeScreen extends GuiScreen {
                     addEventLines(out, CurveMath.changeFallEvents(pts),
                                         "logiscope.calc.fall_events");
                     break;
+                case OP_LINEAR:
+                    addLinearLines(out, CurveMath.linearFit(pts));
+                    break;
             }
             return out;
         }
@@ -3176,6 +3182,9 @@ public final class ScopeScreen extends GuiScreen {
                 addEventLines(out, CurveMath.flowFallEvents(flow),
                                 "logiscope.calc.fall_events");
                 break;
+            case OP_LINEAR:
+                addLinearLines(out, CurveMath.linearFit(flow));
+                break;
         }
         return out;
     }
@@ -3187,6 +3196,36 @@ public final class ScopeScreen extends GuiScreen {
             out.add(tr("logiscope.calc.delta", signedNum(ev.dMean()), fmtNum(ev.dVar())));
             out.add(tr("logiscope.calc.period", fmtNum(ev.pMean()), fmtNum(ev.pVar())));
         }
+    }
+
+    /** 线性回归输出（数量线 / IO 线共用）：k、b、R²、样本数 n（x = tick） */
+    private void addLinearLines(List<String> out, CurveMath.LinearFit fit) {
+        if (!fit.valid()) {
+            out.add(tr("logiscope.calc.linear.need2"));
+            return;
+        }
+        out.add(tr("logiscope.calc.linear.kb", fmtCoef(fit.k()), fmtCoef(fit.b())));
+        out.add(tr("logiscope.calc.linear.r2", fmtNum(fit.r2())));
+        out.add(tr("logiscope.calc.linear.n", fit.n()));
+    }
+
+    /** 回归系数读数：整数精确；小数最多 6 位并去尾 0（小斜率不被 3 位小数吞掉） */
+    private static String fmtCoef(double v) {
+        if (Double.isNaN(v)) {
+            return "-";
+        }
+        if (Math.abs(v - Math.rint(v)) < 1e-9) {
+            return String.valueOf((long) Math.rint(v));
+        }
+        String s = String.format(Locale.ROOT, "%.6f", v);
+        int end = s.length();
+        while (end > 0 && s.charAt(end - 1) == '0') {
+            end--;
+        }
+        if (end > 0 && s.charAt(end - 1) == '.') {
+            end--;
+        }
+        return s.substring(0, end);
     }
 
     /** 裁出 [lo, hi] 内的采样点（点按 tick 升序，可提前 break） */
